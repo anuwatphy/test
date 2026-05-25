@@ -1,0 +1,1479 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>🏰 Château Maudit — ปราสาทร้าง</title>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=Cinzel+Decorative:wght@400;700&family=Crimson+Text:ital,wght@0,400;0,600;1,400&display=swap');
+
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+
+  :root {
+    --blood: #8B0000;
+    --rust: #5a1a1a;
+    --ash: #1a1a1f;
+    --bone: #c8b89a;
+    --mist: rgba(180,200,180,0.08);
+    --gold-rot: #b8860b;
+  }
+
+  body {
+    background: #000;
+    overflow: hidden;
+    font-family: 'Crimson Text', serif;
+    cursor: none;
+  }
+
+  #canvas-container {
+    position: fixed;
+    inset: 0;
+    z-index: 1;
+  }
+
+  #renderer {
+    display: block;
+    width: 100%;
+    height: 100%;
+  }
+
+  /* ── CUSTOM CURSOR ── */
+  #cursor {
+    position: fixed;
+    width: 20px; height: 20px;
+    border: 1px solid rgba(200,184,154,0.6);
+    border-radius: 50%;
+    pointer-events: none;
+    z-index: 9999;
+    transform: translate(-50%,-50%);
+    transition: transform 0.1s;
+    mix-blend-mode: difference;
+  }
+  #cursor::after {
+    content: '';
+    position: absolute;
+    inset: 50%;
+    width: 4px; height: 4px;
+    background: var(--bone);
+    border-radius: 50%;
+    transform: translate(-50%,-50%);
+  }
+
+  /* ── INTRO OVERLAY ── */
+  #intro {
+    position: fixed;
+    inset: 0;
+    z-index: 100;
+    background: radial-gradient(ellipse at center, #0d0608 0%, #000 100%);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    transition: opacity 1.5s ease;
+  }
+  #intro h1 {
+    font-family: 'Cinzel Decorative', cursive;
+    color: var(--bone);
+    font-size: clamp(1.5rem, 4vw, 3rem);
+    text-shadow: 0 0 40px rgba(139,0,0,0.8), 0 0 80px rgba(139,0,0,0.4);
+    letter-spacing: 0.2em;
+    margin-bottom: 0.5rem;
+    animation: flicker 3s infinite;
+  }
+  #intro .sub {
+    color: #666;
+    font-style: italic;
+    font-size: 1.1rem;
+    letter-spacing: 0.3em;
+    margin-bottom: 3rem;
+  }
+  #intro .warning {
+    color: var(--blood);
+    font-size: 0.85rem;
+    letter-spacing: 0.15em;
+    margin-bottom: 2rem;
+    opacity: 0.7;
+  }
+  #enter-btn {
+    font-family: 'Cinzel Decorative', cursive;
+    background: transparent;
+    border: 1px solid var(--blood);
+    color: var(--bone);
+    padding: 1rem 3rem;
+    font-size: 0.9rem;
+    letter-spacing: 0.3em;
+    cursor: pointer;
+    position: relative;
+    overflow: hidden;
+    transition: all 0.4s;
+  }
+  #enter-btn::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background: var(--blood);
+    transform: translateX(-100%);
+    transition: transform 0.4s;
+    z-index: -1;
+  }
+  #enter-btn:hover { color: #fff; border-color: var(--blood); }
+  #enter-btn:hover::before { transform: translateX(0); }
+
+  @keyframes flicker {
+    0%,100% { opacity: 1; }
+    92% { opacity: 1; }
+    93% { opacity: 0.6; }
+    94% { opacity: 1; }
+    96% { opacity: 0.7; }
+    97% { opacity: 1; }
+  }
+
+  /* ── HUD ── */
+  #hud {
+    position: fixed;
+    inset: 0;
+    pointer-events: none;
+    z-index: 10;
+    opacity: 0;
+    transition: opacity 1s;
+  }
+  #hud.visible { opacity: 1; pointer-events: none; }
+
+  .hud-corner {
+    position: absolute;
+    font-family: 'Cinzel Decorative', cursive;
+    font-size: 0.6rem;
+    color: rgba(200,184,154,0.4);
+    letter-spacing: 0.2em;
+  }
+  .hud-tl { top: 20px; left: 20px; }
+  .hud-tr { top: 20px; right: 20px; text-align: right; }
+  .hud-bl { bottom: 20px; left: 20px; }
+  .hud-br { bottom: 20px; right: 20px; text-align: right; }
+
+  #crosshair {
+    position: absolute;
+    top: 50%; left: 50%;
+    transform: translate(-50%,-50%);
+    width: 24px; height: 24px;
+  }
+  #crosshair::before, #crosshair::after {
+    content: '';
+    position: absolute;
+    background: rgba(200,184,154,0.3);
+  }
+  #crosshair::before { width: 1px; height: 100%; left: 50%; top: 0; }
+  #crosshair::after  { width: 100%; height: 1px; top: 50%; left: 0; }
+
+  /* vignette */
+  #vignette {
+    position: fixed;
+    inset: 0;
+    z-index: 5;
+    pointer-events: none;
+    background: radial-gradient(ellipse at center, transparent 40%, rgba(0,0,0,0.85) 100%);
+  }
+
+  /* ── CONTROLS HELP ── */
+  #controls-hint {
+    position: fixed;
+    bottom: 30px;
+    left: 50%;
+    transform: translateX(-50%);
+    z-index: 20;
+    color: rgba(200,184,154,0.5);
+    font-size: 0.75rem;
+    letter-spacing: 0.2em;
+    text-align: center;
+    pointer-events: none;
+  }
+
+  /* ── UPLOAD PANEL ── */
+  #panel-toggle {
+    position: fixed;
+    top: 50%;
+    right: 0;
+    transform: translateY(-50%);
+    z-index: 50;
+    background: rgba(10,5,5,0.9);
+    border: 1px solid var(--blood);
+    border-right: none;
+    color: var(--bone);
+    writing-mode: vertical-rl;
+    padding: 1.5rem 0.6rem;
+    font-family: 'Cinzel Decorative', cursive;
+    font-size: 0.6rem;
+    letter-spacing: 0.25em;
+    cursor: pointer;
+    transition: background 0.3s;
+    opacity: 0;
+    pointer-events: none;
+  }
+  #panel-toggle.visible { opacity: 1; pointer-events: all; }
+  #panel-toggle:hover { background: rgba(139,0,0,0.4); }
+
+  #upload-panel {
+    position: fixed;
+    top: 0; right: -380px;
+    width: 360px;
+    height: 100vh;
+    z-index: 50;
+    background: linear-gradient(180deg, #0a0507 0%, #0d0608 100%);
+    border-left: 1px solid rgba(139,0,0,0.4);
+    transition: right 0.5s cubic-bezier(0.4,0,0.2,1);
+    overflow-y: auto;
+    scrollbar-width: thin;
+    scrollbar-color: var(--blood) #0a0507;
+    opacity: 0;
+    pointer-events: none;
+  }
+  #upload-panel.visible { opacity: 1; pointer-events: all; }
+  #upload-panel.open { right: 0; }
+  #upload-panel::-webkit-scrollbar { width: 4px; }
+  #upload-panel::-webkit-scrollbar-track { background: #0a0507; }
+  #upload-panel::-webkit-scrollbar-thumb { background: var(--blood); }
+
+  .panel-header {
+    padding: 2rem 1.5rem 1rem;
+    border-bottom: 1px solid rgba(139,0,0,0.3);
+    position: sticky;
+    top: 0;
+    background: rgba(10,5,7,0.97);
+    backdrop-filter: blur(10px);
+    z-index: 1;
+  }
+  .panel-header h2 {
+    font-family: 'Cinzel Decorative', cursive;
+    color: var(--bone);
+    font-size: 1rem;
+    letter-spacing: 0.15em;
+    text-shadow: 0 0 20px rgba(139,0,0,0.5);
+  }
+  .panel-header p {
+    color: #555;
+    font-size: 0.8rem;
+    margin-top: 0.3rem;
+    font-style: italic;
+  }
+
+  .panel-section {
+    padding: 1.5rem;
+    border-bottom: 1px solid rgba(255,255,255,0.04);
+  }
+  .panel-section h3 {
+    font-family: 'Cinzel Decorative', cursive;
+    color: var(--blood);
+    font-size: 0.65rem;
+    letter-spacing: 0.2em;
+    margin-bottom: 1rem;
+    text-transform: uppercase;
+  }
+
+  .drop-zone {
+    border: 1px dashed rgba(139,0,0,0.5);
+    border-radius: 2px;
+    padding: 2rem 1rem;
+    text-align: center;
+    cursor: pointer;
+    transition: all 0.3s;
+    position: relative;
+    overflow: hidden;
+  }
+  .drop-zone:hover, .drop-zone.drag-over {
+    border-color: var(--blood);
+    background: rgba(139,0,0,0.08);
+  }
+  .drop-zone .dz-icon {
+    font-size: 2rem;
+    display: block;
+    margin-bottom: 0.5rem;
+    opacity: 0.5;
+  }
+  .drop-zone p { color: #555; font-size: 0.8rem; font-style: italic; }
+  .drop-zone input[type=file] {
+    position: absolute;
+    inset: 0;
+    opacity: 0;
+    cursor: pointer;
+  }
+
+  .surface-btn {
+    display: block;
+    width: 100%;
+    background: rgba(139,0,0,0.15);
+    border: 1px solid rgba(139,0,0,0.3);
+    color: var(--bone);
+    padding: 0.75rem;
+    font-family: 'Crimson Text', serif;
+    font-size: 0.9rem;
+    cursor: pointer;
+    text-align: left;
+    transition: all 0.2s;
+    margin-bottom: 0.5rem;
+    letter-spacing: 0.05em;
+    position: relative;
+  }
+  .surface-btn:hover { background: rgba(139,0,0,0.3); border-color: var(--blood); }
+  .surface-btn.active {
+    background: rgba(139,0,0,0.4);
+    border-color: var(--blood);
+    color: #fff;
+  }
+  .surface-btn .dot {
+    width: 6px; height: 6px;
+    border-radius: 50%;
+    background: var(--blood);
+    display: inline-block;
+    margin-right: 0.75rem;
+    vertical-align: middle;
+    opacity: 0.5;
+  }
+  .surface-btn.active .dot { opacity: 1; box-shadow: 0 0 8px var(--blood); }
+
+  #preview-area {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 0.5rem;
+    margin-top: 1rem;
+  }
+  .preview-thumb {
+    aspect-ratio: 1;
+    background: #111;
+    border: 1px solid #222;
+    overflow: hidden;
+    position: relative;
+    cursor: pointer;
+  }
+  .preview-thumb img {
+    width: 100%; height: 100%;
+    object-fit: cover;
+    opacity: 0.7;
+    transition: opacity 0.2s;
+  }
+  .preview-thumb:hover img { opacity: 1; }
+  .preview-thumb .apply-overlay {
+    position: absolute;
+    inset: 0;
+    background: rgba(139,0,0,0.6);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    opacity: 0;
+    transition: opacity 0.2s;
+    font-size: 0.7rem;
+    color: #fff;
+    font-family: 'Cinzel Decorative', cursive;
+    letter-spacing: 0.1em;
+  }
+  .preview-thumb:hover .apply-overlay { opacity: 1; }
+
+  #apply-btn {
+    width: 100%;
+    background: var(--blood);
+    border: none;
+    color: #fff;
+    padding: 0.9rem;
+    font-family: 'Cinzel Decorative', cursive;
+    font-size: 0.7rem;
+    letter-spacing: 0.2em;
+    cursor: pointer;
+    margin-top: 1rem;
+    transition: background 0.3s;
+  }
+  #apply-btn:hover { background: #a00000; }
+  #apply-btn:disabled { background: #333; color: #555; cursor: default; }
+
+  .status-msg {
+    color: var(--blood);
+    font-size: 0.75rem;
+    font-style: italic;
+    text-align: center;
+    padding: 0.5rem;
+    min-height: 1.5rem;
+  }
+
+  /* fog overlay effect */
+  #fog-overlay {
+    position: fixed;
+    inset: 0;
+    z-index: 4;
+    pointer-events: none;
+    background: radial-gradient(ellipse 80% 80% at 50% 50%, transparent 30%, rgba(5,3,8,0.4) 100%);
+    animation: fog-pulse 8s ease-in-out infinite;
+  }
+  @keyframes fog-pulse {
+    0%,100% { opacity: 0.4; }
+    50% { opacity: 0.7; }
+  }
+</style>
+</head>
+<body>
+
+<div id="cursor"></div>
+<div id="canvas-container"><canvas id="renderer"></canvas></div>
+<div id="vignette"></div>
+<div id="fog-overlay"></div>
+
+<!-- INTRO -->
+<div id="intro">
+  <h1>Château Maudit</h1>
+  <div class="sub">ปราสาทแห่งคำสาป · Anno Domini MCCXLVII</div>
+  <div class="warning">⚠ เข้าสู่โลกแห่งความหวาดกลัวด้วยความเสี่ยงของตนเอง</div>
+  <button id="enter-btn" onclick="enterCastle()">✦ เข้าสู่ปราสาท ✦</button>
+</div>
+
+<!-- HUD -->
+<div id="hud">
+  <div class="hud-corner hud-tl">CHÂTEAU MAUDIT<br><span style="color:var(--blood);font-size:0.5rem">● LIVE</span></div>
+  <div class="hud-corner hud-tr" id="compass">N</div>
+  <div class="hud-corner hud-bl">WASD · MOVE<br>MOUSE · LOOK</div>
+  <div class="hud-corner hud-br" id="room-name">GRAND HALL</div>
+  <div id="crosshair"></div>
+</div>
+
+<div id="controls-hint">WASD เดิน · เมาส์หมุน · กด [P] เปิดแผง</div>
+
+<!-- PANEL TOGGLE -->
+<button id="panel-toggle" onclick="togglePanel()">✦ UPLOAD PORTRAIT ✦</button>
+
+<!-- UPLOAD PANEL -->
+<div id="upload-panel">
+  <div class="panel-header">
+    <h2>🩸 Portrait Gallery</h2>
+    <p>แขวนภาพของท่านบนกำแพงปราสาท</p>
+  </div>
+
+  <div class="panel-section">
+    <h3>⬆ อัปโหลดภาพ</h3>
+    <div class="drop-zone" id="drop-zone">
+      <span class="dz-icon">🖼</span>
+      <p>ลากวางหรือคลิกเพื่อเลือกภาพ</p>
+      <p style="font-size:0.7rem;margin-top:0.3rem;color:#444">JPG · PNG · WEBP</p>
+      <input type="file" id="file-input" accept="image/*" multiple onchange="handleFiles(this.files)">
+    </div>
+    <div id="preview-area"></div>
+  </div>
+
+  <div class="panel-section">
+    <h3>🧱 เลือกพื้นผิวที่ต้องการวาง</h3>
+    <button class="surface-btn active" data-surface="wall_n" onclick="selectSurface(this)">
+      <span class="dot"></span>กำแพงเหนือ — North Wall
+    </button>
+    <button class="surface-btn" data-surface="wall_s" onclick="selectSurface(this)">
+      <span class="dot"></span>กำแพงใต้ — South Wall
+    </button>
+    <button class="surface-btn" data-surface="wall_e" onclick="selectSurface(this)">
+      <span class="dot"></span>กำแพงตะวันออก — East Wall
+    </button>
+    <button class="surface-btn" data-surface="wall_w" onclick="selectSurface(this)">
+      <span class="dot"></span>กำแพงตะวันตก — West Wall
+    </button>
+    <button class="surface-btn" data-surface="floor" onclick="selectSurface(this)">
+      <span class="dot"></span>พื้น — Floor
+    </button>
+    <button class="surface-btn" data-surface="ceiling" onclick="selectSurface(this)">
+      <span class="dot"></span>เพดาน — Ceiling
+    </button>
+  </div>
+
+  <div class="panel-section">
+    <h3>🖼 เลือกภาพที่อัปโหลด</h3>
+    <div id="uploaded-gallery" style="display:grid;grid-template-columns:1fr 1fr;gap:0.5rem">
+      <p style="color:#444;font-style:italic;font-size:0.8rem;grid-column:span 2">ยังไม่มีภาพที่อัปโหลด</p>
+    </div>
+    <button id="apply-btn" disabled onclick="applyTexture()">✦ วางภาพบนกำแพง ✦</button>
+    <div class="status-msg" id="status-msg"></div>
+  </div>
+
+  <div class="panel-section">
+    <h3>🕯 เอฟเฟกต์</h3>
+    <button class="surface-btn" onclick="resetTexture()"><span class="dot"></span>คืนค่าพื้นผิวเดิม</button>
+    <button class="surface-btn" onclick="toggleFog()"><span class="dot"></span>สลับหมอก</button>
+    <button class="surface-btn" onclick="toggleCandles()"><span class="dot"></span>สลับแสงเทียน</button>
+  </div>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+// ════════════════════════════════════════════════════════════
+//  CANVAS TEXTURE GENERATORS
+// ════════════════════════════════════════════════════════════
+
+function makeStoneTexture(w=512, h=512, dark=true) {
+  const c = document.createElement('canvas');
+  c.width = w; c.height = h;
+  const ctx = c.getContext('2d');
+  const base = dark ? '#1a1510' : '#2a2018';
+  ctx.fillStyle = base;
+  ctx.fillRect(0,0,w,h);
+
+  // Stone block pattern
+  const bw = 96, bh = 48;
+  for(let row=0; row<Math.ceil(h/bh)+1; row++) {
+    const offset = (row%2)*bw*0.5;
+    for(let col=-1; col<Math.ceil(w/bw)+1; col++) {
+      const x = col*bw + offset, y = row*bh;
+      const shade = 25 + Math.random()*20;
+      ctx.fillStyle = `rgb(${shade},${shade-5},${shade-8})`;
+      ctx.fillRect(x+1, y+1, bw-2, bh-2);
+
+      // Cracks
+      ctx.strokeStyle = `rgba(0,0,0,${0.4+Math.random()*0.3})`;
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.moveTo(x+1, y+1);
+      ctx.lineTo(x+bw-1, y+bh-1);
+      ctx.stroke();
+
+      // Mortar
+      ctx.fillStyle = '#0d0a08';
+      ctx.fillRect(x, y, bw, 1);
+      ctx.fillRect(x, y, 1, bh);
+    }
+  }
+
+  // Noise overlay
+  for(let i=0;i<w*h*0.3;i++) {
+    const x=Math.random()*w, y=Math.random()*h;
+    const v=Math.random()*0.08;
+    ctx.fillStyle=`rgba(0,0,0,${v})`;
+    ctx.fillRect(x,y,1,1);
+  }
+
+  // Moisture streaks
+  for(let i=0;i<8;i++) {
+    const x=Math.random()*w;
+    const grad=ctx.createLinearGradient(x,0,x+10,h);
+    grad.addColorStop(0,'transparent');
+    grad.addColorStop(0.3,'rgba(30,50,30,0.08)');
+    grad.addColorStop(1,'rgba(20,40,20,0.15)');
+    ctx.fillStyle=grad;
+    ctx.fillRect(x,0,Math.random()*6+2,h);
+  }
+
+  const tex = new THREE.CanvasTexture(c);
+  tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+  tex.repeat.set(4,4);
+  return tex;
+}
+
+function makeFloorTexture() {
+  const c = document.createElement('canvas');
+  c.width = 512; c.height = 512;
+  const ctx = c.getContext('2d');
+  ctx.fillStyle = '#100d0a';
+  ctx.fillRect(0,0,512,512);
+
+  const ts = 64;
+  for(let row=0;row<8;row++) {
+    for(let col=0;col<8;col++) {
+      const v = 18+Math.random()*12;
+      const r = v, g = v-3, b = v-5;
+      ctx.fillStyle = `rgb(${r},${g},${b})`;
+      ctx.fillRect(col*ts+1,row*ts+1,ts-2,ts-2);
+
+      // tile veins
+      ctx.strokeStyle = `rgba(255,255,255,0.03)`;
+      ctx.lineWidth = 0.5;
+      for(let k=0;k<3;k++) {
+        ctx.beginPath();
+        ctx.moveTo(col*ts+Math.random()*ts, row*ts+Math.random()*ts);
+        ctx.lineTo(col*ts+Math.random()*ts, row*ts+Math.random()*ts);
+        ctx.stroke();
+      }
+
+      // Grout
+      ctx.fillStyle = '#080604';
+      ctx.fillRect(col*ts,row*ts,ts,1);
+      ctx.fillRect(col*ts,row*ts,1,ts);
+    }
+  }
+
+  // Blood stain
+  for(let i=0;i<3;i++) {
+    const x=Math.random()*512, y=Math.random()*512;
+    const g=ctx.createRadialGradient(x,y,0,x,y,30+Math.random()*40);
+    g.addColorStop(0,'rgba(100,0,0,0.25)');
+    g.addColorStop(1,'transparent');
+    ctx.fillStyle=g;
+    ctx.beginPath();
+    ctx.ellipse(x,y,40+Math.random()*30,20+Math.random()*20,Math.random()*Math.PI,0,Math.PI*2);
+    ctx.fill();
+  }
+
+  const tex = new THREE.CanvasTexture(c);
+  tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+  tex.repeat.set(3,3);
+  return tex;
+}
+
+function makeCeilingTexture() {
+  const c = document.createElement('canvas');
+  c.width = 512; c.height = 512;
+  const ctx = c.getContext('2d');
+  ctx.fillStyle = '#0d0a08';
+  ctx.fillRect(0,0,512,512);
+
+  // Gothic arch ribbing pattern
+  ctx.strokeStyle = 'rgba(40,35,28,0.8)';
+  ctx.lineWidth = 8;
+  for(let i=0;i<6;i++) {
+    ctx.beginPath();
+    ctx.arc(256, 512, 60+i*80, Math.PI, 0);
+    ctx.stroke();
+  }
+
+  // Cracks
+  for(let i=0;i<15;i++) {
+    ctx.strokeStyle=`rgba(0,0,0,${0.3+Math.random()*0.3})`;
+    ctx.lineWidth=Math.random()*2+0.5;
+    ctx.beginPath();
+    let x=Math.random()*512, y=Math.random()*512;
+    ctx.moveTo(x,y);
+    for(let j=0;j<5;j++){x+=(-30+Math.random()*60);y+=(-20+Math.random()*40);ctx.lineTo(x,y);}
+    ctx.stroke();
+  }
+
+  // Stains
+  for(let i=0;i<5;i++){
+    const x=Math.random()*512,y=Math.random()*512;
+    const g=ctx.createRadialGradient(x,y,0,x,y,50);
+    g.addColorStop(0,'rgba(20,30,20,0.3)');g.addColorStop(1,'transparent');
+    ctx.fillStyle=g;ctx.fillRect(0,0,512,512);
+  }
+
+  const tex = new THREE.CanvasTexture(c);
+  tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+  tex.repeat.set(2,2);
+  return tex;
+}
+
+function makeWindowTexture() {
+  const c = document.createElement('canvas');
+  c.width = 128; c.height = 256;
+  const ctx = c.getContext('2d');
+  ctx.fillStyle = '#040308';
+  ctx.fillRect(0,0,128,256);
+
+  // Gothic arch window
+  const grad = ctx.createRadialGradient(64,200,10,64,128,120);
+  grad.addColorStop(0,'rgba(20,40,60,0.9)');
+  grad.addColorStop(0.5,'rgba(10,25,40,0.7)');
+  grad.addColorStop(1,'rgba(5,10,20,0.3)');
+  ctx.fillStyle=grad;
+
+  ctx.beginPath();
+  ctx.moveTo(20,256);ctx.lineTo(20,100);
+  ctx.quadraticCurveTo(64,20,108,100);
+  ctx.lineTo(108,256);ctx.closePath();
+  ctx.fill();
+
+  // Panes
+  ctx.strokeStyle='rgba(60,80,100,0.6)';ctx.lineWidth=3;
+  ctx.beginPath();ctx.moveTo(64,30);ctx.lineTo(64,256);ctx.stroke();
+  ctx.beginPath();ctx.moveTo(20,130);ctx.lineTo(108,130);ctx.stroke();
+
+  // Moonlight
+  ctx.fillStyle='rgba(150,180,200,0.05)';
+  ctx.fillRect(20,100,88,156);
+
+  return new THREE.CanvasTexture(c);
+}
+
+function makeCobwebTexture() {
+  const c=document.createElement('canvas');
+  c.width=256;c.height=256;
+  const ctx=c.getContext('2d');
+  ctx.clearRect(0,0,256,256);
+  ctx.strokeStyle='rgba(200,200,180,0.3)';ctx.lineWidth=0.5;
+
+  const cx=256,cy=0;
+  for(let a=0;a<Math.PI/2;a+=0.15){
+    ctx.beginPath();ctx.moveTo(cx,cy);
+    ctx.lineTo(cx+Math.cos(Math.PI+a)*200,cy+Math.sin(Math.PI+a)*200);
+    ctx.stroke();
+  }
+  for(let r=20;r<200;r+=25){
+    ctx.beginPath();
+    for(let a=0;a<Math.PI/2;a+=0.05){
+      const x=cx+Math.cos(Math.PI+a)*r,y=cy+Math.sin(Math.PI+a)*r;
+      a===0?ctx.moveTo(x,y):ctx.lineTo(x,y);
+    }
+    ctx.stroke();
+  }
+
+  return new THREE.CanvasTexture(c);
+}
+
+function makePortraitFrame() {
+  const c=document.createElement('canvas');
+  c.width=256;c.height=320;
+  const ctx=c.getContext('2d');
+  ctx.fillStyle='#0a0808';ctx.fillRect(0,0,256,320);
+
+  // Ornate gold frame
+  const frameGrad=ctx.createLinearGradient(0,0,256,320);
+  frameGrad.addColorStop(0,'#7a5c00');
+  frameGrad.addColorStop(0.3,'#b8860b');
+  frameGrad.addColorStop(0.6,'#8b6914');
+  frameGrad.addColorStop(1,'#5a4400');
+  ctx.strokeStyle=frameGrad;
+  ctx.lineWidth=18;
+  ctx.strokeRect(9,9,238,302);
+  ctx.lineWidth=4;
+  ctx.strokeStyle='rgba(200,160,50,0.4)';
+  ctx.strokeRect(20,20,216,280);
+
+  // Corner ornaments
+  [20,236].forEach(x=>[20,300].forEach(y=>{
+    ctx.fillStyle='#b8860b';
+    ctx.beginPath();ctx.arc(x,y,8,0,Math.PI*2);ctx.fill();
+    ctx.fillStyle='#7a5c00';
+    ctx.beginPath();ctx.arc(x,y,4,0,Math.PI*2);ctx.fill();
+  }));
+
+  // Dark portrait area
+  ctx.fillStyle='#151010';
+  ctx.fillRect(22,22,212,276);
+
+  // Ghostly face silhouette
+  const faceGrad=ctx.createRadialGradient(128,130,10,128,130,80);
+  faceGrad.addColorStop(0,'rgba(40,35,30,0.6)');
+  faceGrad.addColorStop(1,'transparent');
+  ctx.fillStyle=faceGrad;
+  ctx.beginPath();ctx.ellipse(128,130,50,65,0,0,Math.PI*2);ctx.fill();
+
+  ctx.fillStyle='rgba(200,190,170,0.12)';
+  ctx.beginPath();ctx.ellipse(128,110,30,35,0,0,Math.PI*2);ctx.fill();
+
+  return new THREE.CanvasTexture(c);
+}
+
+// ════════════════════════════════════════════════════════════
+//  THREE.JS SCENE
+// ════════════════════════════════════════════════════════════
+const canvas = document.getElementById('renderer');
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
+renderer.setSize(window.innerWidth, window.innerHeight);
+renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.toneMapping = THREE.ReinhardToneMapping;
+renderer.toneMappingExposure = 1.2;
+renderer.setClearColor(0x010003);
+
+const scene = new THREE.Scene();
+scene.fog = new THREE.FogExp2(0x020104, 0.035);
+
+const camera = new THREE.PerspectiveCamera(75, window.innerWidth/window.innerHeight, 0.1, 100);
+camera.position.set(0, 1.7, 0);
+
+// ── TEXTURES ──
+const textures = {
+  stoneWall: makeStoneTexture(),
+  stoneWallLight: makeStoneTexture(512,512,false),
+  floor: makeFloorTexture(),
+  ceiling: makeCeilingTexture(),
+  window: makeWindowTexture(),
+  cobweb: makeCobwebTexture(),
+  portrait: makePortraitFrame(),
+};
+
+// Surface references for texture swapping
+const surfaceMeshes = {};
+
+// ── ROOM GEOMETRY ──
+const ROOM_W=16, ROOM_H=5, ROOM_D=20;
+
+// Floor
+const floor = new THREE.Mesh(
+  new THREE.PlaneGeometry(ROOM_W,ROOM_D),
+  new THREE.MeshLambertMaterial({ map: textures.floor })
+);
+floor.rotation.x = -Math.PI/2;
+scene.add(floor);
+surfaceMeshes.floor = floor;
+
+// Ceiling
+const ceiling = new THREE.Mesh(
+  new THREE.PlaneGeometry(ROOM_W,ROOM_D),
+  new THREE.MeshLambertMaterial({ map: textures.ceiling })
+);
+ceiling.rotation.x = Math.PI/2;
+ceiling.position.y = ROOM_H;
+scene.add(ceiling);
+surfaceMeshes.ceiling = ceiling;
+
+// Walls
+const wallMat = () => new THREE.MeshLambertMaterial({ map: textures.stoneWall });
+
+// North wall
+const wallN = new THREE.Mesh(new THREE.PlaneGeometry(ROOM_W,ROOM_H), wallMat());
+wallN.position.set(0, ROOM_H/2, -ROOM_D/2);
+scene.add(wallN);
+surfaceMeshes.wall_n = wallN;
+
+// South wall
+const wallS = new THREE.Mesh(new THREE.PlaneGeometry(ROOM_W,ROOM_H), wallMat());
+wallS.position.set(0, ROOM_H/2, ROOM_D/2);
+wallS.rotation.y = Math.PI;
+scene.add(wallS);
+surfaceMeshes.wall_s = wallS;
+
+// East wall
+const wallE = new THREE.Mesh(new THREE.PlaneGeometry(ROOM_D,ROOM_H), wallMat());
+wallE.position.set(ROOM_W/2, ROOM_H/2, 0);
+wallE.rotation.y = -Math.PI/2;
+scene.add(wallE);
+surfaceMeshes.wall_e = wallE;
+
+// West wall
+const wallW = new THREE.Mesh(new THREE.PlaneGeometry(ROOM_D,ROOM_H), wallMat());
+wallW.position.set(-ROOM_W/2, ROOM_H/2, 0);
+wallW.rotation.y = Math.PI/2;
+scene.add(wallW);
+surfaceMeshes.wall_w = wallW;
+
+// ── PILLARS ──
+function makePillar(x,z) {
+  const group = new THREE.Group();
+
+  const body = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.3, 0.35, ROOM_H, 8),
+    new THREE.MeshLambertMaterial({ map: textures.stoneWallLight })
+  );
+  body.castShadow = true;
+  group.add(body);
+
+  // Capital
+  const cap = new THREE.Mesh(
+    new THREE.BoxGeometry(0.8,0.3,0.8),
+    new THREE.MeshLambertMaterial({ map: textures.stoneWallLight })
+  );
+  cap.position.y = ROOM_H/2 - 0.15;
+  group.add(cap);
+
+  // Base
+  const base = new THREE.Mesh(
+    new THREE.BoxGeometry(0.8,0.2,0.8),
+    new THREE.MeshLambertMaterial({ map: textures.stoneWallLight })
+  );
+  base.position.y = -ROOM_H/2 + 0.1;
+  group.add(base);
+
+  group.position.set(x, ROOM_H/2, z);
+  scene.add(group);
+}
+
+makePillar(-5, -6); makePillar(5, -6);
+makePillar(-5,  0); makePillar(5,  0);
+makePillar(-5,  6); makePillar(5,  6);
+
+// ── GOTHIC ARCHES ──
+function makeArch(x, z, ry=0) {
+  const mat = new THREE.MeshLambertMaterial({ map: textures.stoneWallLight });
+  const group = new THREE.Group();
+
+  // Two pillars
+  [-0.8, 0.8].forEach(dx => {
+    const p = new THREE.Mesh(new THREE.CylinderGeometry(0.15,0.18,2,6), mat);
+    p.position.set(dx, 1, 0);
+    group.add(p);
+  });
+
+  // Arch keystone
+  for(let a=0; a<=Math.PI; a+=0.15) {
+    const block = new THREE.Mesh(new THREE.BoxGeometry(0.35,0.3,0.4), mat);
+    block.position.set(Math.cos(a)*0.9, 2+Math.sin(a)*0.7, 0);
+    block.rotation.z = -a + Math.PI/2;
+    group.add(block);
+  }
+
+  group.position.set(x, 0, z);
+  group.rotation.y = ry;
+  scene.add(group);
+}
+
+for(let z=-8; z<=8; z+=4) {
+  makeArch(-ROOM_W/2+0.2, z, Math.PI/2);
+  makeArch( ROOM_W/2-0.2, z,-Math.PI/2);
+}
+
+// ── PORTRAIT FRAMES ON WALLS ──
+function makePortrait(px,py,pz,ry) {
+  const mesh = new THREE.Mesh(
+    new THREE.PlaneGeometry(1.4,1.8),
+    new THREE.MeshBasicMaterial({ map: textures.portrait, transparent: true })
+  );
+  mesh.position.set(px,py,pz);
+  mesh.rotation.y = ry;
+  scene.add(mesh);
+  return mesh;
+}
+
+makePortrait(-7.4, 2.5, -4, Math.PI/2);
+makePortrait(-7.4, 2.5,  4, Math.PI/2);
+makePortrait( 7.4, 2.5, -4,-Math.PI/2);
+makePortrait( 7.4, 2.5,  4,-Math.PI/2);
+makePortrait(0, 2.5, -9.9, 0);
+makePortrait(-3, 2.5, -9.9, 0);
+makePortrait( 3, 2.5, -9.9, 0);
+
+// ── WINDOWS ──
+function makeWindow(px,py,pz,ry) {
+  const mesh = new THREE.Mesh(
+    new THREE.PlaneGeometry(1.2,2.4),
+    new THREE.MeshBasicMaterial({ map: textures.window, transparent: true, opacity: 0.9 })
+  );
+  mesh.position.set(px,py,pz);
+  mesh.rotation.y = ry;
+  scene.add(mesh);
+
+  // Moonlight from window
+  const light = new THREE.SpotLight(0x3040a0, 0.5, 8, 0.5);
+  light.position.set(px + (ry===0?0:ry>0?-0.5:0.5), py, pz);
+  scene.add(light);
+}
+
+makeWindow(-7.9, 2.8, -7, Math.PI/2);
+makeWindow(-7.9, 2.8,  7, Math.PI/2);
+makeWindow( 7.9, 2.8, -7,-Math.PI/2);
+makeWindow( 7.9, 2.8,  7,-Math.PI/2);
+
+// ── COBWEBS ──
+function makeCobweb(px,py,pz,ry,scale=1) {
+  const mesh = new THREE.Mesh(
+    new THREE.PlaneGeometry(2*scale, 2*scale),
+    new THREE.MeshBasicMaterial({ map: textures.cobweb, transparent: true, opacity: 0.6, side: THREE.DoubleSide })
+  );
+  mesh.position.set(px,py,pz);
+  mesh.rotation.y = ry;
+  scene.add(mesh);
+}
+
+makeCobweb(-7.5, 4.5, -9.8, Math.PI/2, 0.8);
+makeCobweb( 7.5, 4.5, -9.8,-Math.PI/2, 0.8);
+makeCobweb(-7.5, 4.5,  9.8, Math.PI/2, 0.7);
+makeCobweb(0, 4.8, 0, 0, 1.2);
+
+// ── FURNITURE ──
+function makeTable(px,pz) {
+  const mat = new THREE.MeshLambertMaterial({ color: 0x1a0f08 });
+  const top = new THREE.Mesh(new THREE.BoxGeometry(2,0.1,1), mat);
+  top.position.set(px, 0.9, pz);
+  scene.add(top);
+  [[-0.8,-0.4],[0.8,-0.4],[-0.8,0.4],[0.8,0.4]].forEach(([dx,dz])=>{
+    const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.06,0.06,0.9,6), mat);
+    leg.position.set(px+dx, 0.45, pz+dz);
+    scene.add(leg);
+  });
+}
+
+function makeChair(px,pz,ry=0) {
+  const mat = new THREE.MeshLambertMaterial({ color: 0x150c06 });
+  const g = new THREE.Group();
+  const seat = new THREE.Mesh(new THREE.BoxGeometry(0.6,0.07,0.6), mat); seat.position.y=0.55; g.add(seat);
+  const back = new THREE.Mesh(new THREE.BoxGeometry(0.6,0.7,0.07), mat); back.position.set(0,0.9,-0.27); g.add(back);
+  [[-0.25,-0.25],[0.25,-0.25],[-0.25,0.25],[0.25,0.25]].forEach(([dx,dz])=>{
+    const leg=new THREE.Mesh(new THREE.CylinderGeometry(0.04,0.04,0.55,5),mat);leg.position.set(dx,0.27,dz);g.add(leg);
+  });
+  g.position.set(px,0,pz); g.rotation.y=ry;
+  scene.add(g);
+}
+
+makeTable(-4, -5); makeTable(4, -5);
+makeTable(0, 7);
+makeChair(-3.2,-5,0.3); makeChair(-4.8,-5,-0.3);
+makeChair(3.2,-5,0.3); makeChair(4.8,-5,-0.3);
+
+// ── FIREPLACE ──
+function makeFireplace() {
+  const mat = new THREE.MeshLambertMaterial({ color: 0x1a1510 });
+  const stoneMat = new THREE.MeshLambertMaterial({ map: textures.stoneWallLight });
+
+  // Mantel
+  const mantel = new THREE.Mesh(new THREE.BoxGeometry(3,0.2,0.8), stoneMat);
+  mantel.position.set(0, 1.6, -9.5);
+  scene.add(mantel);
+
+  // Sides
+  [-1.3,1.3].forEach(dx=>{
+    const side = new THREE.Mesh(new THREE.BoxGeometry(0.4,1.6,0.8), stoneMat);
+    side.position.set(dx, 0.8, -9.5);
+    scene.add(side);
+  });
+
+  // Back
+  const back = new THREE.Mesh(new THREE.BoxGeometry(2.2,1.4,0.1), mat);
+  back.position.set(0, 0.7, -9.85);
+  scene.add(back);
+
+  // Fire glow — stronger
+  const fire = new THREE.PointLight(0xff4400, 6, 10);
+  fire.position.set(0, 0.5, -9.2);
+  scene.add(fire);
+  fireLights.push({ light: fire, base: 6, pos: fire.position.clone() });
+
+  // Ember particles (simple planes)
+  for(let i=0;i<8;i++){
+    const ember=new THREE.Mesh(
+      new THREE.PlaneGeometry(0.05,0.08),
+      new THREE.MeshBasicMaterial({color:0xff6600,transparent:true,opacity:0.8,side:THREE.DoubleSide})
+    );
+    ember.position.set(-0.5+Math.random(),0.3+Math.random()*0.5,-9.3);
+    scene.add(ember);
+    fireParticles.push(ember);
+  }
+}
+
+const fireLights = [], fireParticles = [];
+makeFireplace();
+
+// ── CANDLE LIGHTS ──
+const candleLights = [];
+function makeCandle(px,py,pz, intensity=2.5, distance=8) {
+  const mat = new THREE.MeshLambertMaterial({ color: 0xf0e0c0 });
+  const body = new THREE.Mesh(new THREE.CylinderGeometry(0.04,0.05,0.3,8), mat);
+  body.position.set(px,py,pz);
+  scene.add(body);
+
+  // Flame glow sprite
+  const flameMat = new THREE.MeshBasicMaterial({ color: 0xffcc44, transparent: true, opacity: 0.9 });
+  const flame = new THREE.Mesh(new THREE.SphereGeometry(0.06, 6, 6), flameMat);
+  flame.position.set(px, py+0.2, pz);
+  scene.add(flame);
+
+  // Inner bright core
+  const coreMat = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.7 });
+  const core = new THREE.Mesh(new THREE.SphereGeometry(0.025, 4, 4), coreMat);
+  core.position.set(px, py+0.2, pz);
+  scene.add(core);
+
+  const light = new THREE.PointLight(0xffaa33, intensity, distance);
+  light.position.set(px, py+0.2, pz);
+  scene.add(light);
+  candleLights.push({ light, base: intensity, pos: light.position.clone(), flame, core });
+}
+
+// Table candles — stronger
+makeCandle(-4, 0.97, -5, 3.0, 9); makeCandle(4, 0.97, -5, 3.0, 9);
+makeCandle(-0.3, 0.97, 7, 3.0, 9); makeCandle(0.3, 0.97, 7, 3.0, 9);
+// Extra table candles mid-room
+makeCandle(-4, 0.97, 0, 2.5, 8); makeCandle(4, 0.97, 0, 2.5, 8);
+
+// Wall sconces — brighter, more of them
+makeCandle(-7.4, 2.5, -8, 3.0, 10); makeCandle(7.4, 2.5, -8, 3.0, 10);
+makeCandle(-7.4, 2.5, -4, 3.0, 10); makeCandle(7.4, 2.5, -4, 3.0, 10);
+makeCandle(-7.4, 2.5,  0, 3.0, 10); makeCandle(7.4, 2.5,  0, 3.0, 10);
+makeCandle(-7.4, 2.5,  4, 3.0, 10); makeCandle(7.4, 2.5,  4, 3.0, 10);
+makeCandle(-7.4, 2.5,  8, 3.0, 10); makeCandle(7.4, 2.5,  8, 3.0, 10);
+
+// North wall sconces (near fireplace)
+makeCandle(-3, 2.5, -9.6, 2.5, 8); makeCandle(3, 2.5, -9.6, 2.5, 8);
+
+// South wall sconces
+makeCandle(-3, 2.5, 9.6, 2.5, 8); makeCandle(3, 2.5, 9.6, 2.5, 8);
+
+// Floor candelabras
+makeCandle(-6, 0.8, -3, 2.0, 7); makeCandle(6, 0.8, -3, 2.0, 7);
+makeCandle(-6, 0.8,  3, 2.0, 7); makeCandle(6, 0.8,  3, 2.0, 7);
+
+// ── AMBIENT + FILL ──
+const ambientLight = new THREE.AmbientLight(0x1a1020, 2.5);
+scene.add(ambientLight);
+
+const moonLight = new THREE.DirectionalLight(0x4060a0, 0.8);
+moonLight.position.set(5, 8, -5);
+scene.add(moonLight);
+
+// Fill lights to illuminate the whole room evenly
+const fillN = new THREE.PointLight(0xff8833, 1.2, 18);
+fillN.position.set(0, 3.5, -7);
+scene.add(fillN);
+
+const fillS = new THREE.PointLight(0xff7722, 1.0, 18);
+fillS.position.set(0, 3.5, 7);
+scene.add(fillS);
+
+const fillMid = new THREE.PointLight(0xffaa44, 1.4, 22);
+fillMid.position.set(0, 3.5, 0);
+scene.add(fillMid);
+
+const fillEW = new THREE.PointLight(0xff9933, 0.9, 16);
+fillEW.position.set(-6, 2.5, 0);
+scene.add(fillEW);
+const fillEW2 = new THREE.PointLight(0xff9933, 0.9, 16);
+fillEW2.position.set(6, 2.5, 0);
+scene.add(fillEW2);
+
+// ── SKULL DECORATIONS ──
+function makeSkull(px,py,pz) {
+  const mat = new THREE.MeshLambertMaterial({ color: 0xd4c9a8 });
+  const g = new THREE.Group();
+  const head = new THREE.Mesh(new THREE.SphereGeometry(0.12,8,6), mat);
+  g.add(head);
+  const jaw = new THREE.Mesh(new THREE.SphereGeometry(0.09,8,4,0,Math.PI*2,0,Math.PI/2), mat);
+  jaw.position.y=-0.09;
+  g.add(jaw);
+  // Eyes
+  const eyeMat = new THREE.MeshBasicMaterial({color:0x050305});
+  [-0.05,0.05].forEach(dx=>{
+    const eye = new THREE.Mesh(new THREE.SphereGeometry(0.025,6,4), eyeMat);
+    eye.position.set(dx,0.01,0.1);
+    g.add(eye);
+  });
+  g.position.set(px,py,pz);
+  g.rotation.y = Math.random()*Math.PI*2;
+  scene.add(g);
+}
+
+makeSkull(-4,0.97,-5.8); makeSkull(4,0.97,-5.8);
+makeSkull(-7.4,1.02,-4.5); makeSkull(7.4,1.02,-4.5);
+makeSkull(0,0.97,9.5);
+
+// ── CHANDELIER ──
+function makeChandelier(px,py,pz) {
+  const mat = new THREE.MeshLambertMaterial({ color: 0x2a2010 });
+  const ring = new THREE.Mesh(new THREE.TorusGeometry(0.8,0.05,8,20), mat);
+  ring.position.set(px,py,pz);
+  ring.rotation.x = Math.PI/2;
+  scene.add(ring);
+
+  // Chain
+  const chain = new THREE.Mesh(new THREE.CylinderGeometry(0.02,0.02,ROOM_H-py,4), mat);
+  chain.position.set(px,(py+ROOM_H)/2,pz);
+  scene.add(chain);
+
+  // Candles on ring — brighter
+  for(let a=0;a<Math.PI*2;a+=Math.PI/3) {
+    makeCandle(px+Math.cos(a)*0.8, py-0.1, pz+Math.sin(a)*0.8, 2.5, 9);
+  }
+}
+
+makeChandelier(0, 3.8, 0);
+makeChandelier(-4, 3.8, -7);
+makeChandelier(4, 3.8, 7);
+
+// ── FOG PARTICLES ──
+const fogParticles = [];
+for(let i=0;i<60;i++){
+  const p = new THREE.Mesh(
+    new THREE.PlaneGeometry(1.5+Math.random(),0.8+Math.random()),
+    new THREE.MeshBasicMaterial({
+      color:0x202530, transparent:true,
+      opacity:0.03+Math.random()*0.05,
+      side:THREE.DoubleSide, depthWrite:false
+    })
+  );
+  p.position.set(
+    (-ROOM_W/2+1)+Math.random()*(ROOM_W-2),
+    0.1+Math.random()*1.5,
+    (-ROOM_D/2+1)+Math.random()*(ROOM_D-2)
+  );
+  p.userData = { speed: 0.002+Math.random()*0.005, dir: Math.random()>0.5?1:-1 };
+  scene.add(p);
+  fogParticles.push(p);
+}
+
+let fogEnabled = true;
+let candlesEnabled = true;
+
+// ════════════════════════════════════════════════════════════
+//  PLAYER CONTROLS
+// ════════════════════════════════════════════════════════════
+const keys = {};
+const mouse = { x: 0, y: 0, locked: false };
+let yaw = 0, pitch = 0;
+
+document.addEventListener('keydown', e => {
+  keys[e.code] = true;
+  if(e.code === 'KeyP') togglePanel();
+  if(e.code === 'Escape') { if(panelOpen) togglePanel(); }
+});
+document.addEventListener('keyup', e => { keys[e.code] = false; });
+
+canvas.addEventListener('click', () => {
+  if(!isEntered || panelOpen) return;
+  canvas.requestPointerLock();
+});
+
+document.addEventListener('pointerlockchange', () => {
+  mouse.locked = document.pointerLockElement === canvas;
+});
+
+document.addEventListener('mousemove', e => {
+  // Custom cursor
+  const cur = document.getElementById('cursor');
+  cur.style.left = e.clientX + 'px';
+  cur.style.top = e.clientY + 'px';
+
+  if(!mouse.locked) return;
+  yaw   -= e.movementX * 0.002;
+  pitch -= e.movementY * 0.002;
+  pitch  = Math.max(-1.1, Math.min(1.1, pitch));
+});
+
+const BOUNDS = {
+  minX: -ROOM_W/2+0.5, maxX: ROOM_W/2-0.5,
+  minZ: -ROOM_D/2+0.5, maxZ: ROOM_D/2-0.5
+};
+
+function updatePlayer(delta) {
+  if(!mouse.locked) return;
+
+  const speed = 4 * delta;
+  const forward = new THREE.Vector3(-Math.sin(yaw), 0, -Math.cos(yaw));
+  const right   = new THREE.Vector3( Math.cos(yaw), 0, -Math.sin(yaw));
+
+  if(keys['KeyW'] || keys['ArrowUp'])    camera.position.addScaledVector(forward,  speed);
+  if(keys['KeyS'] || keys['ArrowDown'])  camera.position.addScaledVector(forward, -speed);
+  if(keys['KeyA'] || keys['ArrowLeft'])  camera.position.addScaledVector(right,   -speed);
+  if(keys['KeyD'] || keys['ArrowRight']) camera.position.addScaledVector(right,    speed);
+
+  // Clamp
+  camera.position.x = Math.max(BOUNDS.minX, Math.min(BOUNDS.maxX, camera.position.x));
+  camera.position.z = Math.max(BOUNDS.minZ, Math.min(BOUNDS.maxZ, camera.position.z));
+  camera.position.y = 1.7;
+
+  // Look direction
+  camera.rotation.order = 'YXZ';
+  camera.rotation.y = yaw;
+  camera.rotation.x = pitch;
+
+  // Update compass
+  const deg = ((yaw * 180 / Math.PI) % 360 + 360) % 360;
+  const dirs = ['N','NE','E','SE','S','SW','W','NW','N'];
+  const idx = Math.round(deg/45)%8;
+  document.getElementById('compass').textContent = dirs[idx];
+
+  // Room name
+  const z = camera.position.z;
+  let room = 'GRAND HALL';
+  if(z < -6) room = 'THRONE ROOM';
+  else if(z > 6) room = 'ANTECHAMBER';
+  document.getElementById('room-name').textContent = room;
+}
+
+// ════════════════════════════════════════════════════════════
+//  ANIMATION LOOP
+// ════════════════════════════════════════════════════════════
+let lastTime = 0, isEntered = false;
+let time = 0;
+
+function animate(now) {
+  requestAnimationFrame(animate);
+  const delta = Math.min((now - lastTime) / 1000, 0.05);
+  lastTime = now;
+  if(!isEntered) return;
+  time += delta;
+
+  updatePlayer(delta);
+
+  // Flicker candles
+  if(candlesEnabled) {
+    candleLights.forEach(({light,base,pos,flame,core},i) => {
+      const flicker = 0.75 + Math.sin(time*3.7+i*1.3)*0.15 + Math.sin(time*11+i*2.1)*0.06 + (Math.random()-0.5)*0.08;
+      light.intensity = base * flicker;
+      light.position.x = pos.x + (Math.random()-0.5)*0.03;
+      light.position.z = pos.z + (Math.random()-0.5)*0.03;
+      if(flame) {
+        flame.position.x = pos.x + (Math.random()-0.5)*0.04;
+        flame.position.z = pos.z + (Math.random()-0.5)*0.04;
+        flame.scale.setScalar(0.8 + Math.random()*0.5);
+        flame.material.opacity = 0.7 + Math.random()*0.3;
+      }
+      if(core) {
+        core.position.x = flame ? flame.position.x : pos.x;
+        core.position.z = flame ? flame.position.z : pos.z;
+      }
+    });
+  }
+
+  // Flicker fire
+  fireLights.forEach(({light,base,pos},i) => {
+    light.intensity = base * (0.8 + Math.sin(time*7)*0.2 + Math.random()*0.15);
+    light.position.x = pos.x + (Math.random()-0.5)*0.1;
+  });
+
+  // Fire particles
+  fireParticles.forEach((p,i) => {
+    p.position.y += delta * (0.3+Math.random()*0.2);
+    p.position.x += (Math.random()-0.5)*0.02;
+    p.material.opacity = 0.8 * (1 - (p.position.y - 0.3) / 0.8);
+    if(p.position.y > 1.0) {
+      p.position.set(-0.5+Math.random(),-9.3);
+      p.position.y = 0.3;
+    }
+  });
+
+  // Fog drift
+  if(fogEnabled) {
+    fogParticles.forEach(p => {
+      p.position.x += p.userData.speed * p.userData.dir;
+      p.rotation.y += 0.001;
+      if(p.position.x > BOUNDS.maxX) p.userData.dir = -1;
+      if(p.position.x < BOUNDS.minX) p.userData.dir =  1;
+    });
+  }
+
+  renderer.render(scene, camera);
+}
+
+// ════════════════════════════════════════════════════════════
+//  UI LOGIC
+// ════════════════════════════════════════════════════════════
+let panelOpen = false;
+let selectedSurface = 'wall_n';
+let selectedImageData = null;
+const uploadedImages = [];
+
+function enterCastle() {
+  const intro = document.getElementById('intro');
+  intro.style.opacity = '0';
+  setTimeout(() => {
+    intro.style.display = 'none';
+    isEntered = true;
+    document.getElementById('hud').classList.add('visible');
+    document.getElementById('panel-toggle').classList.add('visible');
+    document.getElementById('upload-panel').classList.add('visible');
+    document.getElementById('controls-hint').style.display = 'block';
+    setTimeout(() => {
+      document.getElementById('controls-hint').style.opacity = '0';
+      document.getElementById('controls-hint').style.transition = 'opacity 2s';
+    }, 5000);
+  }, 1500);
+}
+
+function togglePanel() {
+  panelOpen = !panelOpen;
+  const panel = document.getElementById('upload-panel');
+  panel.classList.toggle('open', panelOpen);
+  if(panelOpen && mouse.locked) document.exitPointerLock();
+}
+
+function selectSurface(btn) {
+  document.querySelectorAll('.surface-btn').forEach(b => b.classList.remove('active'));
+  btn.classList.add('active');
+  selectedSurface = btn.dataset.surface;
+}
+
+function handleFiles(files) {
+  Array.from(files).forEach(file => {
+    if(!file.type.startsWith('image/')) return;
+    const reader = new FileReader();
+    reader.onload = e => {
+      const img = new Image();
+      img.onload = () => {
+        const entry = { src: e.target.result, img, name: file.name };
+        uploadedImages.push(entry);
+        refreshGallery();
+        selectImage(uploadedImages.length - 1);
+        setStatus('✦ โหลดภาพสำเร็จ: ' + file.name);
+      };
+      img.src = e.target.result;
+    };
+    reader.readAsDataURL(file);
+  });
+}
+
+function refreshGallery() {
+  const gallery = document.getElementById('uploaded-gallery');
+  if(uploadedImages.length === 0) {
+    gallery.innerHTML = '<p style="color:#444;font-style:italic;font-size:0.8rem;grid-column:span 2">ยังไม่มีภาพที่อัปโหลด</p>';
+    return;
+  }
+  gallery.innerHTML = '';
+  uploadedImages.forEach((entry, i) => {
+    const thumb = document.createElement('div');
+    thumb.className = 'preview-thumb';
+    thumb.innerHTML = `
+      <img src="${entry.src}" alt="${entry.name}">
+      <div class="apply-overlay">เลือก</div>
+    `;
+    thumb.addEventListener('click', () => selectImage(i));
+    gallery.appendChild(thumb);
+  });
+}
+
+function selectImage(idx) {
+  selectedImageData = uploadedImages[idx];
+  document.getElementById('apply-btn').disabled = false;
+  setStatus('✦ เลือกภาพ: ' + selectedImageData.name);
+  // Highlight
+  document.querySelectorAll('.preview-thumb').forEach((t,i) => {
+    t.style.border = i===idx ? '1px solid var(--blood)' : '1px solid #222';
+  });
+}
+
+function applyTexture() {
+  if(!selectedImageData || !selectedSurface) return;
+  const mesh = surfaceMeshes[selectedSurface];
+  if(!mesh) return;
+
+  const tex = new THREE.TextureLoader().load(selectedImageData.src, () => {
+    tex.wrapS = tex.wrapT = THREE.ClampToEdgeWrapping;
+    mesh.material.map = tex;
+    mesh.material.needsUpdate = true;
+    setStatus('✦ วางภาพสำเร็จบน ' + getSurfaceName(selectedSurface));
+  });
+}
+
+function resetTexture() {
+  Object.entries(surfaceMeshes).forEach(([key, mesh]) => {
+    let tex;
+    if(key === 'floor') tex = textures.floor;
+    else if(key === 'ceiling') tex = textures.ceiling;
+    else tex = textures.stoneWall;
+    mesh.material.map = tex;
+    mesh.material.needsUpdate = true;
+  });
+  setStatus('✦ คืนค่าพื้นผิวทั้งหมดแล้ว');
+}
+
+function toggleFog() {
+  fogEnabled = !fogEnabled;
+  scene.fog = fogEnabled ? new THREE.FogExp2(0x020104, 0.035) : null;
+  fogParticles.forEach(p => { p.visible = fogEnabled; });
+  setStatus(fogEnabled ? '✦ เปิดหมอก' : '✦ ปิดหมอก');
+}
+
+function toggleCandles() {
+  candlesEnabled = !candlesEnabled;
+  candleLights.forEach(({light}) => { light.intensity = candlesEnabled ? light.userData?.base || 2.5 : 0; });
+  setStatus(candlesEnabled ? '✦ จุดเทียน' : '✦ ดับเทียน');
+}
+
+function getSurfaceName(key) {
+  const names = { wall_n:'กำแพงเหนือ', wall_s:'กำแพงใต้', wall_e:'กำแพงตะวันออก', wall_w:'กำแพงตะวันตก', floor:'พื้น', ceiling:'เพดาน' };
+  return names[key] || key;
+}
+
+let statusTimer;
+function setStatus(msg) {
+  const el = document.getElementById('status-msg');
+  el.textContent = msg;
+  clearTimeout(statusTimer);
+  statusTimer = setTimeout(() => { el.textContent = ''; }, 3000);
+}
+
+// Drag & drop
+const dz = document.getElementById('drop-zone');
+dz.addEventListener('dragover', e => { e.preventDefault(); dz.classList.add('drag-over'); });
+dz.addEventListener('dragleave', () => dz.classList.remove('drag-over'));
+dz.addEventListener('drop', e => {
+  e.preventDefault(); dz.classList.remove('drag-over');
+  handleFiles(e.dataTransfer.files);
+});
+
+// Resize
+window.addEventListener('resize', () => {
+  camera.aspect = window.innerWidth / window.innerHeight;
+  camera.updateProjectionMatrix();
+  renderer.setSize(window.innerWidth, window.innerHeight);
+});
+
+// Start loop
+requestAnimationFrame(animate);
+</script>
+</body>
+</html>
